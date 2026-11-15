@@ -1,5 +1,7 @@
 # liken（知音）— 给你喜欢的东西找个同类
 
+[![test](https://github.com/IYABAO/liken/actions/workflows/test.yml/badge.svg)](https://github.com/IYABAO/liken/actions/workflows/test.yml)
+
 > **Put a cousin to what you love.**
 > （给你喜欢的东西，找个同类）
 
@@ -123,6 +125,8 @@ liken/
 │       └── recommend.py      # 存在性核实（OpenLibrary/iTunes/Wikidata/TVmaze）
 ├── EVAL.md                   # 自进化评测规范
 ├── EVAL-REPORT.md            # 评测报告
+├── tests/test_recommend.py   # 存在性核验脚本的离线契约测试
+├── .github/workflows/test.yml # CI：compileall + unittest
 ├── README.md
 ├── CHANGELOG.md
 ├── LICENSE
@@ -155,6 +159,15 @@ cd skills/liken/scripts
 py recommend.py book "百年孤独"
 py recommend.py music "Karma Police Radiohead"
 py recommend.py movie "Inception"
+```
+
+输出 JSON 中 `status` 为 `found` / `not_found` / `unavailable`；`unavailable` 时 `exists` 为 `null`，表示接口不可达，不能判定作品不存在。
+
+### 运行测试
+
+```bash
+python -m unittest discover -s tests -v
+python -m compileall -q .
 ```
 
 ### 验证 Skill

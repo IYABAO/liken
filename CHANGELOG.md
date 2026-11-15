@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- `recommend.py` 输出新增 `status`（`found` / `not_found` / `unavailable`）与 `error.retryable`，上层可区分“接口不可达”和“查无此作品”
+- `tests/test_recommend.py`：5 个离线契约测试，覆盖命中、空结果、网络异常、音乐源和未知模式
+- GitHub Actions CI：`compileall` + `unittest`
+
+### Changed
+- 网络异常时输出 `exists: null`、`hits: []`、`source`、`error`，不再只给一条 note
+
 ## [0.3.0] - 2026-09-26
 
 ### Added

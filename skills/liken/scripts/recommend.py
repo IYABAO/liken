@@ -18,12 +18,24 @@ liken 存在性核实脚本（只核实"作品是否真实存在"，不做相似
 
 输出 JSON 到 stdout；错误打到 stderr。代理：读 HTTPS_PROXY / HTTP_PROXY。
 """
-import sys, os, json, argparse, urllib.request, urllib.parse
+import sys, os, json, argparse, socket, urllib.request, urllib.parse, urllib.error
 
 OPENLIBRARY = "https://openlibrary.org/search.json"
 ITUNES = "https://itunes.apple.com/search"
 WIKIDATA = "https://www.wikidata.org/w/api.php"
 TVMAZE = "https://api.tvmaze.com/search/shows"
+
+SOURCES = {
+    "book": "openlibrary",
+    "music": "itunes-music",
+    "movie": "wikidata",
+    "show": "tvmaze",
+}
+
+
+def _is_retryable(exc):
+    """网络类异常可重试；解析/参数错误不应当被当成“作品不存在”。"""
+    return isinstance(exc, (urllib.error.URLError, TimeoutError, socket.timeout))
 
 
 def _opener():
@@ -86,12 +98,17 @@ def check_show(name):
                       "premiered": (d.get("show") or {}).get("premiered")} for d in data[:3]]}
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("mode", help="book|music|movie|show")
     ap.add_argument("name")
     ap.add_argument("--limit", type=int, default=3)
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
+
+    source = SOURCES.get(a.mode)
+    if source is None:
+        print(f"[error] 未知模式: {a.mode}（支持 book|music|movie|show）", file=sys.stderr)
+        return 2
 
     try:
         if a.mode == "book":
@@ -100,21 +117,34 @@ def main():
             out = check_music(a.name, a.limit)
         elif a.mode == "movie":
             out = check_movie(a.name)
-        elif a.mode == "show":
-            out = check_show(a.name)
         else:
-            print(f"[error] 未知模式: {a.mode}（支持 book|music|movie|show）", file=sys.stderr)
-            sys.exit(2)
-        out["query"] = a.name
-        print(json.dumps(out, ensure_ascii=False, indent=2))
+            out = check_show(a.name)
     except Exception as e:
-        # 核实失败不阻断推荐流程：告诉上层"这次没核实到，按高把握处理并标待核实"
-        print(json.dumps({"query": a.name, "exists": None,
-                          "note": f"{type(e).__name__}: {e}",
-                          "hint": "核实接口暂不可达，请只推高把握知名作品，存疑标待核实"},
-                         ensure_ascii=False, indent=2))
-        sys.exit(0)
+        # 核实失败不阻断推荐流程；同时输出机器可读的 status，
+        # 让上层能区分“接口不可用”和“确实查无此作品”。
+        out = {
+            "query": a.name,
+            "mode": a.mode,
+            "source": source,
+            "status": "unavailable",
+            "exists": None,
+            "hits": [],
+            "error": {
+                "type": type(e).__name__,
+                "message": str(e),
+                "retryable": _is_retryable(e),
+            },
+            "hint": "核实接口暂不可达，不能判定作品不存在；请只推高把握知名作品，存疑标待核实",
+        }
+    else:
+        out["query"] = a.name
+        out["mode"] = a.mode
+        out["source"] = out.get("source", source)
+        out["status"] = "found" if out.get("exists") else "not_found"
+
+    print(json.dumps(out, ensure_ascii=False, indent=2))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

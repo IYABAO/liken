@@ -92,5 +92,52 @@ class RecommendCliTest(unittest.TestCase):
         self.assertIn("未知模式", stderr)
 
 
+class MovieFilmFilterTest(unittest.TestCase):
+    """电影核验要按 CHANGELOG 0.2.3 的承诺，用 description 区分同名非电影条目。
+
+    实测 movie "Inception" 曾把 "date of establishment"（维基属性）、同名小说、
+    文本标注软件、原声专辑都算成电影命中，status 误报 found。
+    """
+
+    # 真实抓取到的 Wikidata 返回（movie "Inception"）
+    MIXED_HITS = {"search": [
+        {"id": "Q3406134", "label": "date of establishment",
+         "description": "date something was established"},
+        {"id": "Q54888270", "label": "Inception", "description": "book by S. D. Perry"},
+        {"id": "Q105824503", "label": "INCEpTION",
+         "description": "text-annotation computer program"},
+        {"id": "Q25188", "label": "Inception",
+         "description": "2010 film directed by Christopher Nolan"},
+        {"id": "Q3797611", "label": "Inception",
+         "description": "soundtrack album by Hans Zimmer for same-title film directed by Christopher Nolan"},
+    ]}
+
+    @patch("recommend._get_json")
+    def test_movie_keeps_only_film_hits(self, get_json):
+        get_json.return_value = self.MIXED_HITS
+        code, stdout, _ = run_main(["movie", "Inception"])
+        self.assertEqual(code, 0)
+        out = json.loads(stdout)
+        self.assertEqual(out["status"], "found")
+        self.assertTrue(out["exists"])
+        self.assertEqual([h["qid"] for h in out["hits"]], ["Q25188"])
+        self.assertEqual(out["filtered_out"], 4)
+
+    @patch("recommend._get_json")
+    def test_movie_without_film_hits_is_not_found(self, get_json):
+        get_json.return_value = {"search": [
+            {"id": "Q1", "label": "date of establishment",
+             "description": "date something was established"},
+            {"id": "Q2", "label": "Inception", "description": "book by S. D. Perry"},
+        ]}
+        code, stdout, _ = run_main(["movie", "Inception"])
+        self.assertEqual(code, 0)
+        out = json.loads(stdout)
+        self.assertEqual(out["status"], "not_found")
+        self.assertFalse(out["exists"])
+        self.assertEqual(out["hits"], [])
+        self.assertEqual(out["filtered_out"], 2)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -83,11 +83,27 @@ def check_music(name, limit=3):
 def check_movie(name):
     data = _get_json(WIKIDATA, data={
         "action": "wbsearchentities", "search": name,
-        "language": "en", "format": "json", "type": "item", "limit": 5})
-    hits = data.get("search", [])
+        "language": "en", "format": "json", "type": "item", "limit": 10})
+    # wbsearchentities 按标签匹配，会把维基属性、同名小说、软件、原声专辑混进来；
+    # 按 description 只留电影/影片条目（即 CHANGELOG 0.2.3 承诺的口径）。
+    raw = data.get("search", [])
+    candidates = [{"qid": h.get("id"), "label": h.get("label"),
+                   "desc": h.get("description")} for h in raw]
+    hits = [h for h in candidates if _looks_like_film(h["desc"])][:5]
     return {"source": "wikidata", "exists": bool(hits),
-            "hits": [{"qid": h.get("id"), "label": h.get("label"),
-                      "desc": h.get("description")} for h in hits]}
+            "hits": hits, "filtered_out": len(candidates) - len(hits)}
+
+
+NON_FILM_MARKERS = ("soundtrack", "album", "book", "novel", "song",
+                    "software", "program", "video game", "series")
+
+
+def _looks_like_film(desc):
+    """Wikidata description 里含 film/movie，且不是原声带/书/软件等同名条目。"""
+    text = (desc or "").lower()
+    if "film" not in text and "movie" not in text:
+        return False
+    return not any(marker in text for marker in NON_FILM_MARKERS)
 
 
 def check_show(name):

@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - 网络异常时输出 `exists: null`、`hits: []`、`source`、`error`，不再只给一条 note
 
+### Fixed
+- `movie` 核验真正按 `description` 判别电影：同名维基属性/小说/软件/原声带不再算作命中（实测 `movie "Inception"` 曾把 "date of establishment" 排在第一），新增 `filtered_out` 记录被过滤条数；补 2 个离线契约测试（共 7 个）
+
 ## [0.3.0] - 2026-09-26
 
 ### Added

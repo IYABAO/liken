@@ -159,9 +159,15 @@ cd skills/liken/scripts
 py recommend.py book "百年孤独"
 py recommend.py music "Karma Police Radiohead"
 py recommend.py movie "Inception"
+
+# 批量核验 7+ 候选：一行一个，空行和 # 注释忽略；- 表示 stdin
+py recommend.py book --batch-file candidates.txt --format table
+py recommend.py music --batch-file candidates.txt --format table
 ```
 
 输出 JSON 中 `status` 为 `found` / `not_found` / `unavailable`；`unavailable` 时 `exists` 为 `null`，表示接口不可达，不能判定作品不存在。
+
+批量模式额外输出 `total/found/not_found/unavailable` 汇总；`--format table` 直接生成可贴进文档的 Markdown 自查表，`--format json`（默认）给 Agent 消费。单个候选不可达不会中断其余候选。
 
 ### 运行测试
 

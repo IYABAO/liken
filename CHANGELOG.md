@@ -8,8 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `recommend.py` 新增 `--batch-file`（`-` 读 stdin）与 `--format table`：一次核验 7+ 候选，输出 `total/found/not_found/unavailable` 汇总、批量 JSON 或可直接贴文档的 Markdown 表；单个候选不可达不中断其余候选
 - `recommend.py` 输出新增 `status`（`found` / `not_found` / `unavailable`）与 `error.retryable`，上层可区分“接口不可达”和“查无此作品”
-- `tests/test_recommend.py`：5 个离线契约测试，覆盖命中、空结果、网络异常、音乐源和未知模式
+- `tests/test_recommend.py`：离线契约测试覆盖单条、批量、表格、不可达隔离、空文件与参数互斥（共 15 个）
 - GitHub Actions CI：`compileall` + `unittest`
 
 ### Changed

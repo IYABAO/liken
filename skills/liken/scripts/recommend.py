@@ -15,10 +15,11 @@ liken 存在性核实脚本（只核实"作品是否真实存在"，不做相似
   py recommend.py book "<书名>"
   py recommend.py music "<歌名/艺人名>"
   py recommend.py movie "<电影名>"
+  py recommend.py book --batch-file candidates.txt --format table
 
 输出 JSON 到 stdout；错误打到 stderr。代理：读 HTTPS_PROXY / HTTP_PROXY。
 """
-import sys, os, json, argparse, socket, urllib.request, urllib.parse, urllib.error
+import sys, os, json, argparse, socket, pathlib, urllib.request, urllib.parse, urllib.error
 
 OPENLIBRARY = "https://openlibrary.org/search.json"
 ITUNES = "https://itunes.apple.com/search"
@@ -114,33 +115,24 @@ def check_show(name):
                       "premiered": (d.get("show") or {}).get("premiered")} for d in data[:3]]}
 
 
-def main(argv=None):
-    ap = argparse.ArgumentParser()
-    ap.add_argument("mode", help="book|music|movie|show")
-    ap.add_argument("name")
-    ap.add_argument("--limit", type=int, default=3)
-    a = ap.parse_args(argv)
-
-    source = SOURCES.get(a.mode)
-    if source is None:
-        print(f"[error] 未知模式: {a.mode}（支持 book|music|movie|show）", file=sys.stderr)
-        return 2
-
+def check_item(mode, name, limit=3):
+    """核验单个候选，统一补齐 query/mode/source/status 字段。"""
+    source = SOURCES[mode]
     try:
-        if a.mode == "book":
-            out = check_book(a.name, a.limit)
-        elif a.mode == "music":
-            out = check_music(a.name, a.limit)
-        elif a.mode == "movie":
-            out = check_movie(a.name)
+        if mode == "book":
+            out = check_book(name, limit)
+        elif mode == "music":
+            out = check_music(name, limit)
+        elif mode == "movie":
+            out = check_movie(name)
         else:
-            out = check_show(a.name)
+            out = check_show(name)
     except Exception as e:
         # 核实失败不阻断推荐流程；同时输出机器可读的 status，
         # 让上层能区分“接口不可用”和“确实查无此作品”。
-        out = {
-            "query": a.name,
-            "mode": a.mode,
+        return {
+            "query": name,
+            "mode": mode,
             "source": source,
             "status": "unavailable",
             "exists": None,
@@ -152,13 +144,131 @@ def main(argv=None):
             },
             "hint": "核实接口暂不可达，不能判定作品不存在；请只推高把握知名作品，存疑标待核实",
         }
-    else:
-        out["query"] = a.name
-        out["mode"] = a.mode
-        out["source"] = out.get("source", source)
-        out["status"] = "found" if out.get("exists") else "not_found"
 
-    print(json.dumps(out, ensure_ascii=False, indent=2))
+    out["query"] = name
+    out["mode"] = mode
+    out["source"] = out.get("source", source)
+    out["status"] = "found" if out.get("exists") else "not_found"
+    return out
+
+
+def _read_batch_file(path):
+    """读批量候选清单：一行一个，空行和 # 开头行忽略；- 表示 stdin。"""
+    try:
+        if path == "-":
+            text = sys.stdin.read()
+        else:
+            text = pathlib.Path(path).read_text(encoding="utf-8-sig")
+    except OSError as e:
+        print(f"[error] 读取批量文件失败: {e}", file=sys.stderr)
+        return None
+    return [line.strip() for line in text.splitlines()
+            if line.strip() and not line.lstrip().startswith("#")]
+
+
+def _first_hit(item):
+    """取第一条命中的可读摘要，供表格/人工自查。"""
+    hits = item.get("hits") or []
+    if not hits:
+        return "-"
+    hit = hits[0]
+    source = item.get("source")
+    if source == "openlibrary":
+        parts = [hit.get("title"), hit.get("author"), hit.get("year")]
+    elif source == "itunes-music":
+        parts = [hit.get("track"), hit.get("artist"), hit.get("album"), hit.get("year")]
+    elif source == "wikidata":
+        parts = [hit.get("label"), hit.get("desc")]
+    else:
+        parts = [hit.get("name"), hit.get("premiered")]
+    return " / ".join(str(p) for p in parts if p) or "-"
+
+
+def _escape_cell(value):
+    return str(value).replace("|", "\\|").replace("\n", " ").strip()
+
+
+def _batch_payload(mode, items):
+    statuses = [item.get("status") for item in items]
+    return {
+        "mode": mode,
+        "source": SOURCES[mode],
+        "total": len(items),
+        "found": statuses.count("found"),
+        "not_found": statuses.count("not_found"),
+        "unavailable": statuses.count("unavailable"),
+        "items": items,
+    }
+
+
+def _format_table(items, mode=None):
+    """输出可直接贴进文档/PR 的 Markdown 表，先给汇总再给明细。"""
+    statuses = [item.get("status") for item in items]
+    prefix = ""
+    if mode:
+        prefix = f"mode={mode} source={SOURCES[mode]} "
+    lines = [
+        "SUMMARY {prefix}total={total} found={found} not_found={not_found} unavailable={unavailable}".format(
+            prefix=prefix,
+            total=len(items),
+            found=statuses.count("found"),
+            not_found=statuses.count("not_found"),
+            unavailable=statuses.count("unavailable"),
+        ),
+        "",
+        "| status | query | source | hit |",
+        "|---|---|---|---|",
+    ]
+    for item in items:
+        lines.append("| {status} | {query} | {source} | {hit} |".format(
+            status=_escape_cell(item.get("status", "")),
+            query=_escape_cell(item.get("query", "")),
+            source=_escape_cell(item.get("source", "")),
+            hit=_escape_cell(_first_hit(item)),
+        ))
+    return "\n".join(lines)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("mode", help="book|music|movie|show")
+    ap.add_argument("name", nargs="?", help="单个候选名称；与 --batch-file 二选一")
+    ap.add_argument("--limit", type=int, default=3)
+    ap.add_argument("--batch-file", metavar="PATH",
+                    help="批量候选文件（一行一个，空行/# 忽略；- 读 stdin）")
+    ap.add_argument("--format", choices=("json", "table"), default="json",
+                    help="json（默认，机器可读）或 table（Markdown 自查表）")
+    a = ap.parse_args(argv)
+
+    if a.mode not in SOURCES:
+        print(f"[error] 未知模式: {a.mode}（支持 book|music|movie|show）", file=sys.stderr)
+        return 2
+
+    if a.batch_file and a.name:
+        print("[error] name 与 --batch-file 只能二选一", file=sys.stderr)
+        return 2
+
+    if a.batch_file:
+        names = _read_batch_file(a.batch_file)
+        if names is None:
+            return 2
+        if not names:
+            print("[error] 批量文件没有有效候选（每行一个）", file=sys.stderr)
+            return 2
+    else:
+        if not a.name or not a.name.strip():
+            print("[error] 缺少候选名称（或使用 --batch-file）", file=sys.stderr)
+            return 2
+        names = [a.name.strip()]
+
+    items = [check_item(a.mode, name, a.limit) for name in names]
+
+    if a.format == "table":
+        print(_format_table(items, a.mode))
+    elif a.batch_file or len(items) > 1:
+        print(json.dumps(_batch_payload(a.mode, items), ensure_ascii=False, indent=2))
+    else:
+        print(json.dumps(items[0], ensure_ascii=False, indent=2))
     return 0
 
 

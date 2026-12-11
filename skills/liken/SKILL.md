@@ -111,6 +111,9 @@ metadata:
 | 剧集 | TVmaze | `py scripts/recommend.py show "<剧名句>"` |
 
 * 脚本返回 `exists: true/false` 和真实标题/作者/年份。**娱乐类推荐前对要推的作品跑一遍核实**；核不到或接口报错（脚本软退出并给提示），就只推高把握知名作品、存疑标"待核实"。
+* **批量核验**：同域 7+ 候选一行一个写进文本文件，一次核完：
+  `py scripts/recommend.py book --batch-file candidates.txt --format table`
+  输出 `SUMMARY total/found/not_found/unavailable` 与 Markdown 表；`--batch-file -` 从 stdin 读。某个候选接口不可达只标 `unavailable`，不会中断其余候选。
 * 脚本输出的 `status` 为 `found` / `not_found` / `unavailable`；`unavailable` 时 `exists` 为 `null`，不能判为"作品不存在"，必须标"待核实"。
 * 电影用 Wikidata 搜出可能有同名条目（软件/书/原声），脚本已按 `description` 只留 film/movie 条目，被丢掉的数量放在 `filtered_out`；`filtered_out > 0` 且 `status: not_found` 表示"有同名条目但都不是电影"。
 * **所有"相似/跨域推荐"都由 LLM 按 Step 2 的维度推理生成**，脚本只做存在性核实。

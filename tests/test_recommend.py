@@ -8,6 +8,7 @@
 import io
 import json
 import sys
+import tempfile
 import unittest
 import urllib.error
 from contextlib import redirect_stderr, redirect_stdout
@@ -90,6 +91,110 @@ class RecommendCliTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertEqual(stdout, "")
         self.assertIn("未知模式", stderr)
+
+    @patch("recommend._get_json")
+    def test_batch_file_summarizes_mixed_statuses(self, get_json):
+        get_json.side_effect = [
+            {"docs": [{"title": "A", "author_name": ["作者甲"],
+                       "first_publish_year": 2001}]},
+            {"docs": []},
+        ]
+        with tempfile.TemporaryDirectory() as td:
+            batch = Path(td) / "candidates.txt"
+            batch.write_text("A\nB\n", encoding="utf-8")
+            code, stdout, _ = run_main(
+                ["book", "--batch-file", str(batch)])
+        self.assertEqual(code, 0)
+        out = json.loads(stdout)
+        self.assertEqual(out["total"], 2)
+        self.assertEqual(out["found"], 1)
+        self.assertEqual(out["not_found"], 1)
+        self.assertEqual(out["unavailable"], 0)
+        self.assertEqual([i["status"] for i in out["items"]], ["found", "not_found"])
+
+    @patch("recommend._get_json")
+    def test_batch_table_is_markdown_with_summary(self, get_json):
+        get_json.side_effect = [
+            {"docs": []},
+            {"docs": [{"title": "B", "author_name": ["作者乙"],
+                       "first_publish_year": 2002}]},
+        ]
+        with tempfile.TemporaryDirectory() as td:
+            batch = Path(td) / "candidates.txt"
+            batch.write_text("A\nB\n", encoding="utf-8")
+            code, stdout, _ = run_main(
+                ["book", "--batch-file", str(batch), "--format", "table"])
+        self.assertEqual(code, 0)
+        self.assertIn(
+            "SUMMARY mode=book source=openlibrary total=2 found=1 not_found=1 unavailable=0",
+            stdout,
+        )
+        self.assertIn("| status | query | source | hit |", stdout)
+        self.assertIn("| not_found | A | openlibrary | - |", stdout)
+        self.assertIn("| found | B | openlibrary | B / 作者乙 / 2002 |", stdout)
+
+    @patch("recommend._get_json")
+    def test_batch_unavailable_does_not_stop_other_items(self, get_json):
+        get_json.side_effect = [
+            urllib.error.URLError("timed out"),
+            {"docs": [{"title": "B", "author_name": ["作者乙"],
+                       "first_publish_year": 2002}]},
+        ]
+        with tempfile.TemporaryDirectory() as td:
+            batch = Path(td) / "candidates.txt"
+            batch.write_text("A\nB\n", encoding="utf-8")
+            code, stdout, _ = run_main(
+                ["book", "--batch-file", str(batch)])
+        self.assertEqual(code, 0)
+        out = json.loads(stdout)
+        self.assertEqual(out["unavailable"], 1)
+        self.assertEqual(out["found"], 1)
+        self.assertEqual(out["items"][0]["status"], "unavailable")
+        self.assertIsNone(out["items"][0]["exists"])
+
+    @patch("recommend._get_json")
+    def test_batch_file_ignores_comments_blank_lines_and_bom(self, get_json):
+        get_json.return_value = {"docs": []}
+        with tempfile.TemporaryDirectory() as td:
+            batch = Path(td) / "candidates.txt"
+            batch.write_text("\ufeff# 注释\n\nA\n# 也忽略\n", encoding="utf-8")
+            code, stdout, _ = run_main(
+                ["book", "--batch-file", str(batch)])
+        self.assertEqual(code, 0)
+        out = json.loads(stdout)
+        self.assertEqual(out["total"], 1)
+        self.assertEqual(out["items"][0]["query"], "A")
+
+    def test_batch_file_missing_returns_2(self):
+        with tempfile.TemporaryDirectory() as td:
+            code, stdout, stderr = run_main(
+                ["book", "--batch-file", str(Path(td) / "missing.txt")])
+        self.assertEqual(code, 2)
+        self.assertEqual(stdout, "")
+        self.assertIn("读取批量文件失败", stderr)
+
+    def test_empty_batch_file_returns_2(self):
+        with tempfile.TemporaryDirectory() as td:
+            batch = Path(td) / "empty.txt"
+            batch.write_text("# 只有注释\n\n", encoding="utf-8")
+            code, stdout, stderr = run_main(
+                ["book", "--batch-file", str(batch)])
+        self.assertEqual(code, 2)
+        self.assertEqual(stdout, "")
+        self.assertIn("没有有效候选", stderr)
+
+    def test_name_and_batch_file_are_mutually_exclusive(self):
+        code, stdout, stderr = run_main(
+            ["book", "A", "--batch-file", "x.txt"])
+        self.assertEqual(code, 2)
+        self.assertEqual(stdout, "")
+        self.assertIn("只能二选一", stderr)
+
+    def test_name_is_required_without_batch_file(self):
+        code, stdout, stderr = run_main(["book"])
+        self.assertEqual(code, 2)
+        self.assertEqual(stdout, "")
+        self.assertIn("缺少候选名称", stderr)
 
 
 class MovieFilmFilterTest(unittest.TestCase):

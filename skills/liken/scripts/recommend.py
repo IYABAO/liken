@@ -81,16 +81,19 @@ def check_music(name, limit=3):
                       "year": (r.get("releaseDate") or "")[:4]} for r in res]}
 
 
-def check_movie(name):
-    data = _get_json(WIKIDATA, data={
-        "action": "wbsearchentities", "search": name,
-        "language": "en", "format": "json", "type": "item", "limit": 10})
+def check_movie(name, limit=5):
     # wbsearchentities 按标签匹配，会把维基属性、同名小说、软件、原声专辑混进来；
     # 按 description 只留电影/影片条目（即 CHANGELOG 0.2.3 承诺的口径）。
+    # 过滤会损耗候选，先取一个更大的候选池，过滤后再截断到调用方要求的 limit。
+    fetch_limit = max(10, limit * 5)
+    data = _get_json(WIKIDATA, data={
+        "action": "wbsearchentities", "search": name,
+        "language": "en", "format": "json", "type": "item",
+        "limit": fetch_limit})
     raw = data.get("search", [])
     candidates = [{"qid": h.get("id"), "label": h.get("label"),
                    "desc": h.get("description")} for h in raw]
-    hits = [h for h in candidates if _looks_like_film(h["desc"])][:5]
+    hits = [h for h in candidates if _looks_like_film(h["desc"])][:limit]
     return {"source": "wikidata", "exists": bool(hits),
             "hits": hits, "filtered_out": len(candidates) - len(hits)}
 
@@ -107,12 +110,13 @@ def _looks_like_film(desc):
     return not any(marker in text for marker in NON_FILM_MARKERS)
 
 
-def check_show(name):
+def check_show(name, limit=3):
     q = urllib.parse.urlencode({"q": name})
     data = _get_json(f"{TVMAZE}?{q}")
     return {"source": "tvmaze", "exists": bool(data),
             "hits": [{"name": (d.get("show") or {}).get("name"),
-                      "premiered": (d.get("show") or {}).get("premiered")} for d in data[:3]]}
+                      "premiered": (d.get("show") or {}).get("premiered")}
+                     for d in data[:limit]]}
 
 
 def check_item(mode, name, limit=3):
@@ -124,9 +128,9 @@ def check_item(mode, name, limit=3):
         elif mode == "music":
             out = check_music(name, limit)
         elif mode == "movie":
-            out = check_movie(name)
+            out = check_movie(name, limit)
         else:
-            out = check_show(name)
+            out = check_show(name, limit)
     except Exception as e:
         # 核实失败不阻断推荐流程；同时输出机器可读的 status，
         # 让上层能区分“接口不可用”和“确实查无此作品”。

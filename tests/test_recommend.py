@@ -244,5 +244,53 @@ class MovieFilmFilterTest(unittest.TestCase):
         self.assertEqual(out["filtered_out"], 2)
 
 
+class LimitPropagationTest(unittest.TestCase):
+    """CLI 全局 --limit 必须对四类来源都生效；movie 因要先过滤同名条目，
+    需向 Wikidata 取更大候选池，再在客户端截断到 limit。"""
+
+    @patch("recommend._get_json")
+    def test_movie_limit_truncates_film_hits(self, get_json):
+        films = [
+            {"id": f"Q{i}", "label": f"Film {i}",
+             "description": "2010 film directed by Christopher Nolan"}
+            for i in range(6)
+        ]
+        get_json.return_value = {"search": films}
+        code, stdout, _ = run_main(["movie", "X", "--limit", "2"])
+        self.assertEqual(code, 0)
+        out = json.loads(stdout)
+        self.assertEqual(len(out["hits"]), 2)
+        self.assertEqual([h["qid"] for h in out["hits"]], ["Q0", "Q1"])
+        # 过滤前的候选池不能只取 2 条，否则同名过滤后可能不够 limit 条
+        sent = get_json.call_args.kwargs.get("data") or {}
+        self.assertGreaterEqual(int(sent.get("limit", 0)), 10)
+
+    @patch("recommend._get_json")
+    def test_show_limit_truncates_hits(self, get_json):
+        get_json.return_value = [
+            {"show": {"name": f"Show {i}", "premiered": "2020-01-01"}}
+            for i in range(5)
+        ]
+        code, stdout, _ = run_main(["show", "X", "--limit", "2"])
+        self.assertEqual(code, 0)
+        out = json.loads(stdout)
+        self.assertEqual(len(out["hits"]), 2)
+        self.assertEqual(out["hits"][0]["name"], "Show 0")
+
+    @patch("recommend._get_json")
+    def test_movie_cli_default_limit_is_three(self, get_json):
+        # CLI 全局 --limit 默认 3；movie 放大候选池后也只返回 ≤3 条电影
+        films = [
+            {"id": f"Q{i}", "label": f"Film {i}",
+             "description": "film"}
+            for i in range(8)
+        ]
+        get_json.return_value = {"search": films}
+        code, stdout, _ = run_main(["movie", "X"])
+        self.assertEqual(code, 0)
+        out = json.loads(stdout)
+        self.assertEqual(len(out["hits"]), 3)
+
+
 if __name__ == "__main__":
     unittest.main()

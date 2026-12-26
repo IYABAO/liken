@@ -29,7 +29,7 @@
 - 📊 **同域≥7 校验样本量**：同领域给 7+ 候选，让你判断它抓的品味对不对
 - 🚪 **入门路径**：不只给清单，告诉你"先从这一个开始，再读那个"
 - 🏷️ **记忆点总标签**：给这组品味起个名字（如"在深渊里点灯的人"）
-- ✅ **存在性核实**：书走 OpenLibrary、音乐走 iTunes、电影走 Wikidata，推荐前核实真实存在
+- ✅ **存在性核实**：书走 OpenLibrary、音乐走 iTunes、电影走 Wikidata、剧集走 TVmaze，推荐前核实真实存在；另提供本地网页核验台（见「安装」）
 - 🔮 **诚实标注**：抽象类候选标 🔮（品味推理），拿不准的标"待核实"，不编造
 - 🛡️ **防回音壁**：同域 7+ 校验样本量，跨域每类含"冒险款"跳出舒适区
 - ⚡ **快捷命令**：`liken` / `知音`
@@ -95,7 +95,19 @@ skillhub install liken
 
 - Python 3.8+（用于存在性核实脚本，无 key）
 - 支持 Skill 系统的 AI Agent（如 Claude、Doubao 等）
-- 推荐配 HTTP 代理访问 OpenLibrary / iTunes / Wikidata（国内环境）
+- 推荐配 HTTP 代理访问 OpenLibrary / iTunes / Wikidata / TVmaze（国内环境）
+
+### 🌐 网页核验台（可选，图形界面）
+
+不想用命令行，可启动本地网页核验台（单条 + 批量，与 CLI 同源，无需 key）：
+
+```bash
+pip install -r liken-demo/requirements.txt
+python liken-demo/app.py
+# 国内网络：HTTPS_PROXY=http://127.0.0.1:10809 python liken-demo/app.py
+```
+
+浏览器打开 <http://127.0.0.1:7860>。页面只做「作品是否真实存在」的核验（`found` / `not_found` / `unavailable` 三态 + 批量 Markdown 自查表）；品味画像与跨域推荐是 Skill 内由 LLM 完成的能力，不在网页伪造。部署到 Hugging Face Space 的步骤见 [liken-demo/README.md](liken-demo/README.md)。
 
 ---
 
@@ -123,14 +135,15 @@ liken/
 │   ├── skill-card.md         # 技能卡片
 │   └── scripts/
 │       └── recommend.py      # 存在性核实（OpenLibrary/iTunes/Wikidata/TVmaze）
+├── liken-demo/               # 可选 Gradio 网页核验台（app.py UI + webcore.py 核心）
 ├── EVAL.md                   # 自进化评测规范
 ├── EVAL-REPORT.md            # 评测报告
 ├── tests/test_recommend.py   # 存在性核验脚本的离线契约测试
+├── tests/test_demo_webcore.py# 网页核验台核心层离线测试（不依赖 gradio）
 ├── .github/workflows/test.yml # CI：compileall + unittest
 ├── README.md
 ├── CHANGELOG.md
-├── LICENSE
-└── CONTRIBUTING.md
+└── LICENSE
 ```
 
 ---
@@ -191,6 +204,7 @@ py ~/.skills/skill-creator-for-work/scripts/quick_validate.py skills/liken
 - [x] v0.2.3：清理不可用接口（TasteDive/Google Books/iTunes movie）
 - [x] v0.3.0：同域≥7、表格化输出、入门路径、总标签、领域动态不预设
 - [ ] v0.4.0：HF Space Demo（Gradio 输入→输出品味画像）
+  - 进展（2026-12-26）：本地 Gradio「存在性核验台」已落地 `liken-demo/`（单条 + 批量、35 个离线测试、HF Space 部署物料）；完整「品味画像」需接入 LLM，仍待办，故本项不勾选
 - [ ] v0.5.0：接入真实相似召回 API（TasteDive 替代 / TasteKid / BGM score）
 - [ ] v0.6.0：多语言英文版 SKILL.en.md
 - [ ] v1.0：Tier 3 live evaluation（with/without skill A/B）

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `liken-demo/` 新增 Gradio 网页核验台（单条 + 批量两个 Tab）：复用 `recommend.py` 同源核验，三态结果卡片、四源字段渲染、批量汇总与可复制 Markdown 自查表；核心 `webcore.py` 零第三方依赖并做 HTML 转义，配套 `tests/test_demo_webcore.py` 17 个离线用例；README 增加运行入口与 HF Space 部署说明
 - `recommend.py` 新增 `--batch-file`（`-` 读 stdin）与 `--format table`：一次核验 7+ 候选，输出 `total/found/not_found/unavailable` 汇总、批量 JSON 或可直接贴文档的 Markdown 表；单个候选不可达不中断其余候选
 - `recommend.py` 输出新增 `status`（`found` / `not_found` / `unavailable`）与 `error.retryable`，上层可区分“接口不可达”和“查无此作品”
 - `tests/test_recommend.py`：离线契约测试覆盖单条、批量、表格、不可达隔离、空文件与参数互斥（共 15 个）
@@ -17,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 网络异常时输出 `exists: null`、`hits: []`、`source`、`error`，不再只给一条 note
 
 ### Fixed
+- `movie` / `show` 核验现在遵循全局 `--limit`：movie 放大 Wikidata 候选池后再按 `description` 过滤并截断、show 对 TVmaze 结果客户端截断（此前二者忽略 `--limit`，分别固定返回 5 / 3 条）；新增 3 个回归用例，全量测试由 15 增至 35（含网页核心层 17 个）
 - `movie` 核验真正按 `description` 判别电影：同名维基属性/小说/软件/原声带不再算作命中（实测 `movie "Inception"` 曾把 "date of establishment" 排在第一），新增 `filtered_out` 记录被过滤条数；补 2 个离线契约测试（共 7 个）
 
 ## [0.3.0] - 2026-09-26

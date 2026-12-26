@@ -23,3 +23,6 @@ Thumbs.db
 dist/
 build/
 *.egg-info/
+
+# HF Space 部署时从 skills/ 复制到 liken-demo/ 的自包含副本，不入库（避免与主脚本漂移）
+liken-demo/recommend.py
